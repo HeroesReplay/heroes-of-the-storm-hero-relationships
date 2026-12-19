@@ -285,14 +285,19 @@
 
   // Scrolls so the cell is clear of the sticky names and headings.
   function revealCell(row, col) {
-    const x = columns[col].x;
+    revealCol(col);
     const y = row * CELL;
-    const viewW = scroller.clientWidth - NAME_W;
     const viewH = scroller.clientHeight - HEAD_H;
-    if (x < scroller.scrollLeft) scroller.scrollLeft = x - 8;
-    else if (x + CELL > scroller.scrollLeft + viewW) scroller.scrollLeft = x + CELL - viewW + 8;
     if (y < scroller.scrollTop) scroller.scrollTop = y - 4;
     else if (y + CELL > scroller.scrollTop + viewH) scroller.scrollTop = y + CELL - viewH + 4;
+  }
+
+  // Scrolls sideways so the column is clear of the sticky name column.
+  function revealCol(col) {
+    const x = columns[col].x;
+    const viewW = scroller.clientWidth - NAME_W;
+    if (x < scroller.scrollLeft) scroller.scrollLeft = Math.max(0, x - 8);
+    else if (x + CELL > scroller.scrollLeft + viewW) scroller.scrollLeft = x + CELL - viewW + 8;
   }
 
   function onHeadKey(e) {
@@ -311,7 +316,8 @@
     } else return;
     e.preventDefault();
     sel.heads.attr("tabindex", (c) => (c.i === next ? 0 : -1));
-    sel.heads.filter((c) => c.i === next).node().focus();
+    sel.heads.filter((c) => c.i === next).node().focus({ preventScroll: true });
+    revealCol(next);
   }
 
   function toggleCol(id) {
@@ -321,6 +327,7 @@
 
   function setCols(next) {
     cols = next;
+    if (!cols.length) only = false;
     layout();
     HR.syncUrl();
   }

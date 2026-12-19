@@ -77,6 +77,9 @@
     // Big bubbles first so the small ones stay on top.
     const drawn = [...nodes].sort((a, b) => b.r - a.r);
 
+    // A redraw replaces the SVG, so remember which bubble had focus and give it back.
+    const active = document.activeElement;
+    const focusKey = active && box.contains(active) && active.__data__?.h ? active.__data__.h.key : null;
     box.querySelector("svg")?.remove();
     tabStop = null;
     svg = d3.select(box).append("svg").attr("class", "rt-svg").attr("width", w).attr("height", height).attr("viewBox", [0, 0, w, height]);
@@ -131,6 +134,7 @@
     svg.on("keydown", onKey);
 
     paintRoles();
+    if (focusKey && nodes.some((n) => n.h.key === focusKey && !hidden.has(n.h.role))) focusPoint(focusKey);
   }
 
   function tipHtml(h) {
