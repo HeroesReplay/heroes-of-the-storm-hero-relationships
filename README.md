@@ -10,11 +10,19 @@ A radial graph of every hero linked to their role, attack type, difficulty, fran
 dotnet run --project src/Heroes.Relationships/Heroes.Relationships -- <heroes-data2 folder> src/website/data.json
 ```
 
-The folder can be an extracted release or any folder above `herodata_<build>.json`; the newest build is used. Or with Dagger, straight from a release:
+The folder can be an extracted release or any folder above `herodata_<build>.json`; the newest build is used. It needs the .NET 11 SDK (`global.json` pins 11.0.101; `src/Heroes.Relationships/Heroes.Relationships.slnx` is the solution).
+
+Or with [Dagger](https://dagger.io) (engine v0.21.12, `dagger.json`), straight from a heroes-data2 release. `--version` is a heroes-data2 version (`2.57.1.98858` or `v2.57.1.98858`) and defaults to `latest`, the newest release:
 
 ```sh
+dagger call heroes-data --dir src/Heroes.Relationships export --path src/website/data.json
 dagger call heroes-data --dir src/Heroes.Relationships --version 2.57.1.98858 export --path src/website/data.json
+dagger call resolve-version   # the version "latest" means right now
 ```
+
+### Refreshing the data
+
+The `Refresh hero data` workflow (`.github/workflows/refresh-data.yml`) runs every Monday and on demand from the Actions tab (optional `version` input, default latest). It runs the Dagger function and, when `src/website/data.json` changed, opens or updates a pull request named after the resolved version (`refresh/heroes-data2-<version>`). Merging it to `main` deploys the page.
 
 ### Rules
 

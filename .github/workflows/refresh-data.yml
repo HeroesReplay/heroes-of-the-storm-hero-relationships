@@ -1,0 +1,79 @@
+# Rebuilds src/website/data.json from a heroes-data2 release and opens a PR when it changed.
+name: Refresh hero data
+
+on:
+  schedule:
+    - cron: "17 6 * * 1" # Mondays 06:17 UTC
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "heroes-data2 version (2.57.1.98858 or v2.57.1.98858); empty or latest = newest release"
+        required: false
+        default: "latest"
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: refresh-data
+  cancel-in-progress: false
+
+env:
+  # Keep in step with engineVersion in dagger.json
+  DAGGER_VERSION: "0.21.12"
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Resolve heroes-data2 version
+        id: resolve
+        uses: dagger/dagger-for-github@v8.4.1
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        with:
+          version: ${{ env.DAGGER_VERSION }}
+          verb: call
+          module: .
+          args: resolve-version --version "${{ inputs.version || 'latest' }}" --token env:GITHUB_TOKEN
+
+      - name: Read resolved version
+        id: version
+        env:
+          RESOLVED: ${{ steps.resolve.outputs.output }}
+        run: |
+          version="$(echo "$RESOLVED" | tr -d '[:space:]')"
+          [[ "$version" =~ ^[0-9]+(\.[0-9]+)+$ ]] || { echo "Unexpected version: $version" >&2; exit 1; }
+          echo "value=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Generate data.json
+        id: generate
+        uses: dagger/dagger-for-github@v8.4.1
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        with:
+          version: ${{ env.DAGGER_VERSION }}
+          verb: call
+          module: .
+          args: heroes-data --dir src/Heroes.Relationships --version "${{ steps.version.outputs.value }}" --token env:GITHUB_TOKEN export --path src/website/data.json
+
+      - name: Open or update pull request
+        uses: peter-evans/create-pull-request@v7
+        with:
+          branch: refresh/heroes-data2-${{ steps.version.outputs.value }}
+          base: main
+          add-paths: src/website/data.json
+          commit-message: "Refresh hero data to heroes-data2 ${{ steps.version.outputs.value }}"
+          title: "Refresh hero data to heroes-data2 ${{ steps.version.outputs.value }}"
+          body: |
+            Regenerated `src/website/data.json` from the
+            [heroes-data2 ${{ steps.version.outputs.value }}](https://github.com/HeroesToolChest/heroes-data2/releases/tag/v${{ steps.version.outputs.value }})
+            release with `dagger call heroes-data`.
+
+            Opened by the `Refresh hero data` workflow. Nothing is opened when the data did not change.
+          delete-branch: true
