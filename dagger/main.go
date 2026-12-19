@@ -18,7 +18,7 @@ const (
 )
 
 // versionPattern is a heroes-data2 build version, with an optional leading "v": 2.57.1.98858.
-var versionPattern = regexp.MustCompile(`^v?[0-9]+(.[0-9]+){3}$`)
+var versionPattern = regexp.MustCompile(`^v?[0-9]+(\.[0-9]+){3}$`)
 
 type HeroesOfTheStormHeroRelationships struct{}
 
