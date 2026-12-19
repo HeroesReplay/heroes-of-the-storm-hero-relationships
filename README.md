@@ -30,7 +30,7 @@ The `Refresh hero data` workflow (`.github/workflows/refresh-data.yml`) runs eve
 | --- | --- |
 | Role, Difficulty, Resource | The hero's expanded role, difficulty and energy type from the game strings. A resource only one hero spends is `Unique resource`. |
 | Attack, Franchise | `isMelee` and `franchise` from the hero data. |
-| Rating | An in-game rating of 7 or more out of 10. |
+| Rating | An in-game rating of 7 or more out of 10. `High health` is the top quarter of heroes by base health (level 1 `life.amount`; 2260 or more on 2.57.1). |
 | Crowd control, Strength, Map, Style | A whole word or phrase in the hero's in-game search text (`Stun`, `Dive`, `Double Soak`...). |
 | Talent keyword | A talent's text names it (`Unstoppable`, `Teleport`, `Taunt`...), or the talent is a quest. The details list each matching talent. |
 
@@ -39,3 +39,5 @@ A category with fewer than two heroes links nobody, so it is left out.
 ## Website
 
 `src/website` is a static page (D3 7.9.0 from jsDelivr). Serve it with any static server, for example `npx http-server src/website`. A link such as `#hero:Xalatath` or `#Crowd control/Stun` opens with that name selected. GitHub Pages deploys it on every push to `main`.
+
+**Quick pick.** The box at the top (press `/` to focus it, Esc to clear) is for the few seconds of a hero select: type what you need (`tank stun`, `soak`, `cc root`, `healer`, `high health`) and the heroes that match every word are listed at once, then the ones that match most, with the graph marking them. Words match category names, heroes, roles and in-game search tags by their start (`stu` is Stun); player words such as `soak`, `cc`, `tanky` or `aoe` are mapped to categories by the table at the top of `src/website/quickpick.js`, which is the one place to add more. Each word's reading is shown, and a word that matches nothing is called out. `?q=tank%20stun` opens with a query.
