@@ -47,37 +47,29 @@ jobs:
             exit 1
           fi
 
-      - name: Resolve heroes-data2 version
-        id: resolve
+      - name: Install Dagger
         uses: dagger/dagger-for-github@v8.4.1
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
         with:
+          # No verb or args: the action only installs the CLI.
           version: ${{ env.DAGGER_VERSION }}
-          verb: call
-          module: .
-          args: resolve-version --version ${{ steps.input.outputs.value }} --token env:GITHUB_TOKEN
 
-      - name: Read resolved version
+      - name: Resolve heroes-data2 version
         id: version
         env:
-          RESOLVED: ${{ steps.resolve.outputs.output }}
+          REQUESTED: ${{ steps.input.outputs.value }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
-          version="$(echo "$RESOLVED" | tr -d '[:space:]')"
+          version="$(dagger --progress plain call resolve-version --version "$REQUESTED" --token env://GITHUB_TOKEN | tr -d '[:space:]')"
           re='^[0-9]+(\.[0-9]+){3}$'
           [[ "$version" =~ $re ]] || { echo "Unexpected version: $version" >&2; exit 1; }
           echo "value=$version" >> "$GITHUB_OUTPUT"
 
       - name: Generate data.json
-        id: generate
-        uses: dagger/dagger-for-github@v8.4.1
         env:
+          VERSION: ${{ steps.version.outputs.value }}
           GITHUB_TOKEN: ${{ github.token }}
-        with:
-          version: ${{ env.DAGGER_VERSION }}
-          verb: call
-          module: .
-          args: heroes-data --dir src/Heroes.Relationships --version ${{ steps.version.outputs.value }} --token env:GITHUB_TOKEN export --path src/website/data.json
+        run: |
+          dagger --progress plain call heroes-data --dir src/Heroes.Relationships --version "$VERSION" --token env://GITHUB_TOKEN export --path src/website/data.json
 
       - name: Open or update pull request
         uses: peter-evans/create-pull-request@v7
