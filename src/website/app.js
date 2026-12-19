@@ -124,10 +124,19 @@ function initQuickPick() {
 
   input.addEventListener("input", () => {
     clearTimeout(pick.timer);
-    pick.timer = setTimeout(() => runQuery(input.value), 70);
+    pick.timer = setTimeout(() => {
+      pick.timer = 0;
+      runQuery(input.value);
+    }, 70);
   });
   input.addEventListener("keydown", (e) => {
     if (e.key === "ArrowDown") {
+      // Flush the pending query first, so focus never lands on a result the render then replaces.
+      if (pick.timer) {
+        clearTimeout(pick.timer);
+        pick.timer = 0;
+        if (input.value.trim() !== pick.text) runQuery(input.value);
+      }
       const first = el("results").querySelector(".res");
       if (first) {
         e.preventDefault();
@@ -135,6 +144,7 @@ function initQuickPick() {
       }
     } else if (e.key === "Enter") {
       clearTimeout(pick.timer);
+      pick.timer = 0;
       runQuery(input.value);
       const top = pick.result?.all[0] ?? pick.result?.some[0];
       if (top) select(top.key, true);
@@ -145,8 +155,15 @@ function initQuickPick() {
   results.addEventListener("click", (e) => {
     const more = e.target.closest("[data-more]");
     if (more) {
-      pick.limit[more.dataset.more] = Infinity;
-      renderPick();
+      // Expanding keeps the scroll position and moves focus to the first newly shown hero.
+      const key = more.dataset.more;
+      const shown = pick.limit[key];
+      const top = results.scrollTop;
+      pick.limit[key] = Infinity;
+      renderPick(true);
+      results.scrollTop = top;
+      const added = [...results.querySelectorAll(`[data-tier="${key}"] .res`)][shown];
+      if (added) added.focus({ preventScroll: true });
       return;
     }
     const res = e.target.closest(".res");
@@ -225,7 +242,7 @@ function pickChip(c) {
   return `<span class="mini">${dot}${esc(c.label)}</span>`;
 }
 
-function renderPick() {
+function renderPick(keepScroll = false) {
   const r = pick.result;
   const readings = el("readings");
   const results = el("results");
@@ -241,7 +258,7 @@ function renderPick() {
   readings.innerHTML = r.units
     .map((u) => {
       if (!u.readings.length) {
-        const note = r.resolved ? "matched nothing, so it is ignored" : "matched nothing";
+        const note = u.short ? "keep typing (one letter is too short to match)" : r.resolved ? "matched nothing, so it is ignored" : "matched nothing";
         return `<span class="reading miss">“${esc(u.text)}” ${note}</span>`;
       }
       const shown = u.readings.slice(0, 4).map((x) =>
@@ -264,13 +281,13 @@ function renderPick() {
     if (!list.length) return "";
     const shown = list.slice(0, pick.limit[key]);
     const more = list.length > shown.length ? `<button type="button" class="more" data-more="${key}">Show all ${list.length}</button>` : "";
-    return `<h3 class="tier">${title} (${list.length})</h3><ul>${shown.map(resultItem).join("")}</ul>${more}`;
+    return `<h3 class="tier">${title} (${list.length})</h3><ul data-tier="${key}">${shown.map(resultItem).join("")}</ul>${more}`;
   };
   const one = r.resolved === 1;
   const allTitle = one ? `Matches “${esc(r.units.find((u) => u.readings.length).text)}”` : `Matches all ${r.resolved} words`;
   const none = !r.all.length ? `<p class="none">No hero matches all ${r.resolved} words. These match some:</p>` : "";
   results.innerHTML = section("all", allTitle, r.all) + none + section("some", "Matches some", r.some);
-  results.scrollTop = 0;
+  if (!keepScroll) results.scrollTop = 0;
   status.textContent = `${r.all.length} heroes match${one ? "" : " all words"}${r.some.length ? `, ${r.some.length} match some` : ""}.`;
 }
 

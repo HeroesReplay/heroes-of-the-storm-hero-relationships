@@ -22,11 +22,14 @@
   const SYNONYMS = [
     ["soak, soaker, soaking, soaks", ["Map/Double soak", "Map/Offlaner"]],
     ["cc, hard cc, hardcc, disabler, lockdown, control", ["group:Crowd control"]],
-    ["healer, healers, medic", ["Role/Healer"]],
-    ["heal, heals, healing", ["Role/Healer", "Role/Support"]],
-    ["support, supports, supp", ["Role/Support", "Role/Healer"]],
+    ["healer, healers, medic, heal, heals, healing", ["Role/Healer"]],
+    // An exact role or category name means exactly that category: "support" is the 4 Support heroes,
+    // not the healers too, and "hp" is the 23 heroes rated High health.
+    ["support, supports, supp", ["Role/Support"]],
+    ["health, hp, hitpoints, hit points, health pool, high health, high hp, high hitpoints", ["Rating/High health"]],
+    // Colloquial words for "hard to kill" are broader: High health or High survivability.
     [
-      "tanky, tankier, health, hp, high health, life, beefy, bulky, sturdy, durable, durability, survive, survivable, survival",
+      "tanky, tankier, life, beefy, bulky, sturdy, durable, durability, survive, survivable, survival",
       ["Rating/High health", "Rating/High Survivability"],
     ],
     ["mobile, mobility, move, movement, fast, speed, speedy", ["Strength/Mobility"]],
@@ -58,6 +61,7 @@
   const MAX_PHRASE_WORDS = 3;
   const MIN_WORD = 2;
   const MIN_PREFIX = 3; // heroes, groups, synonyms and tags match by prefix from this length
+  const MIN_TAG = 2; // a 2-character in-game tag (SC, OW, D3) matches only when typed whole
 
   const norm = (s) =>
     String(s ?? "")
@@ -103,7 +107,7 @@
     for (const h of data.heroes) {
       for (const raw of h.searchTags ?? []) {
         const t = norm(raw);
-        if (t.length < MIN_PREFIX || /^\d+$/.test(t) || FILLER.has(t)) continue;
+        if (t.length < MIN_TAG || /^\d+$/.test(t) || FILLER.has(t)) continue;
         if (!tags.has(t)) tags.set(t, { label: raw, heroes: new Set() });
         tags.get(t).heroes.add(h.id);
       }
@@ -174,7 +178,19 @@
       // A search tag only fills in when nothing else read the word ("Tank" is also a Siege Tank).
       const tag = tags.get(t);
       if (tag && !out.list.length) out.add(tagReading(tag));
-      return out.list;
+      return qualify(out.list);
+    }
+
+    // A name read as a hero and as a category or group ("Diablo": the hero and the franchise) is
+    // labelled with what each is, so the two readings are told apart.
+    function qualify(list) {
+      for (const h of list.filter((r) => r.kind === "hero")) {
+        const twins = list.filter((r) => r.kind !== "hero" && norm(r.label.replace(/ (any)$/, "")) === norm(h.label));
+        if (!twins.length) continue;
+        h.label = `${h.label} (hero)`;
+        for (const t of twins) t.label = `${t.label} (${(t.group ?? "category").toLowerCase()})`;
+      }
+      return list;
     }
 
     function prefix(t) {
@@ -215,7 +231,10 @@
         }
         if (!took) {
           const w = words[i];
-          if (!FILLER.has(w) && w.length >= MIN_WORD) units.push({ text: w, readings: readingsFor(w) });
+          if (!FILLER.has(w)) {
+            if (w.length >= MIN_WORD) units.push({ text: w, readings: readingsFor(w) });
+            else units.push({ text: w, readings: [], short: true });
+          }
           took = 1;
         }
         i += took;
@@ -227,8 +246,16 @@
 
     function search(query) {
       const units = readUnits(query);
+      // A word that is a hero and a category too ("diablo healer") filters by the category when the
+      // query has other category words; alone it keeps both, and the hero ranks first.
+      for (const u of units) {
+        if (!u.readings.some((r) => r.kind === "hero") || !u.readings.some((r) => r.kind === "cat" || r.kind === "group")) continue;
+        const others = units.some((o) => o !== u && o.readings.some((r) => r.kind === "cat" || r.kind === "group"));
+        if (others) u.readings = u.readings.filter((r) => r.kind !== "hero");
+      }
       const resolved = units.filter((u) => u.readings.length);
-      const ignored = units.filter((u) => !u.readings.length).map((u) => u.text);
+      const ignored = units.filter((u) => !u.readings.length && !u.short).map((u) => u.text);
+      const short = units.filter((u) => u.short).map((u) => u.text);
       const total = resolved.length;
       for (const u of resolved) u.heroes = new Set(u.readings.flatMap((r) => [...r.heroes]));
 
@@ -274,8 +301,10 @@
         b.count - a.count || Number(b.named) - Number(a.named) || b.cats.length - a.cats.length || a.name.localeCompare(b.name);
       all.sort(rank);
       some.sort(rank);
-      // heroIds are the heroes the graph marks: the ones matching every word, else the ones matching most.
-      return { query, units, resolved: total, ignored, all, some, heroIds: new Set((all.length ? all : some).map((e) => e.id)), catIds };
+      // heroIds are the heroes the graph marks: the ones matching every word, else only the ones
+      // matching the most words (the list still shows every partial match).
+      const marked = all.length ? all : some.filter((e) => e.count === some[0].count);
+      return { query, units, resolved: total, ignored, short, all, some, heroIds: new Set(marked.map((e) => e.id)), catIds };
     }
 
     return { search, readingsFor };
