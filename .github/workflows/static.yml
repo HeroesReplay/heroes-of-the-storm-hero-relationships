@@ -33,11 +33,23 @@ jobs:
         uses: actions/checkout@v4
       - name: Setup Pages
         uses: actions/configure-pages@v5
+      - name: Version local assets with the commit
+        # Pages sends max-age=600, so a browser can pair a new index.html with an old app.js.
+        # Stamp every local ./*.js and ./*.css reference (and the json fetch) with the commit.
+        run: |
+          rm -rf _site && cp -r src/website _site
+          V="${GITHUB_SHA::8}"
+          sed -i -E \
+            -e "s#((src|href)=\"\./[^\"?]+\.(js|css))\"#\1?v=${V}\"#g" \
+            -e "s#<head>#<head>\n  <meta name=\"build\" content=\"${V}\">#" \
+            _site/index.html
+          sed -i -E "s#fetch\(\"(\./[^\"?]+\.json)\"#fetch(\"\1?v=${V}\"#g" _site/*.js
+          grep -nE '<script|<link|name="build"' _site/index.html
+          grep -n 'fetch(' _site/*.js
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          # Upload entire repository
-          path: './src/website'
+          path: './_site'
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
