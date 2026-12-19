@@ -5,6 +5,7 @@ import (
 	"dagger/heroes-of-the-storm-hero-relationships/internal/dagger"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -16,7 +17,18 @@ const (
 	assetPattern = "heroes-data-no-maps-%s.tar.gz"
 )
 
+// versionPattern is a heroes-data2 build version, with an optional leading "v": 2.57.1.98858.
+var versionPattern = regexp.MustCompile(`^v?[0-9]+(.[0-9]+){3}$`)
+
 type HeroesOfTheStormHeroRelationships struct{}
+
+// normalizeVersion checks a version against versionPattern and returns it without the "v".
+func normalizeVersion(version string) (string, error) {
+	if !versionPattern.MatchString(version) {
+		return "", fmt.Errorf("invalid heroes-data2 version %q: expected \"latest\" or four numbers like 2.57.1.98858 (optionally with a leading v)", version)
+	}
+	return strings.TrimPrefix(version, "v"), nil
+}
 
 // assetName is the heroes-data2 release asset for a build version, e.g. 2.57.1.98858.
 func assetName(version string) string {
@@ -30,7 +42,10 @@ func assetURL(version string) string {
 
 // ResolveVersion returns the heroes-data2 build version to use: "latest" is the newest
 // release of HeroesToolChest/heroes-data2, anything else is returned as given without a
-// leading "v" (so 2.57.1.98858 and v2.57.1.98858 are the same build).
+// leading "v" (so 2.57.1.98858 and v2.57.1.98858 are the same build). A version that is not
+// four dot-separated numbers is an error.
+//
+// +cache="never"
 func (m *HeroesOfTheStormHeroRelationships) ResolveVersion(
 	ctx context.Context,
 	// heroes-data2 version, or "latest"
@@ -40,9 +55,8 @@ func (m *HeroesOfTheStormHeroRelationships) ResolveVersion(
 	// +optional
 	token *dagger.Secret,
 ) (string, error) {
-	version = strings.TrimSpace(version)
 	if version != "" && !strings.EqualFold(version, latestAlias) {
-		return strings.TrimPrefix(version, "v"), nil
+		return normalizeVersion(version)
 	}
 
 	ctr := dag.Container().
@@ -70,7 +84,7 @@ func (m *HeroesOfTheStormHeroRelationships) ResolveVersion(
 	if release.TagName == "" {
 		return "", fmt.Errorf("latest %s release has no tag_name", dataRepo)
 	}
-	return strings.TrimPrefix(release.TagName, "v"), nil
+	return normalizeVersion(release.TagName)
 }
 
 func quoteAll(args []string) []string {
@@ -86,6 +100,8 @@ func quoteAll(args []string) []string {
 // dir is src/Heroes.Relationships. Example:
 //
 //	dagger call heroes-data --dir src/Heroes.Relationships export --path src/website/data.json
+//
+// +cache="never"
 func (m *HeroesOfTheStormHeroRelationships) HeroesData(
 	ctx context.Context,
 	dir *dagger.Directory,

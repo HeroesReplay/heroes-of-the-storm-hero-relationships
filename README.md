@@ -22,7 +22,7 @@ dagger call resolve-version   # the version "latest" means right now
 
 ### Refreshing the data
 
-The `Refresh hero data` workflow (`.github/workflows/refresh-data.yml`) runs every Monday and on demand from the Actions tab (optional `version` input, default latest). It runs the Dagger function and, when `src/website/data.json` changed, opens or updates a pull request named after the resolved version (`refresh/heroes-data2-<version>`). Merging it to `main` deploys the page.
+The `Refresh hero data` workflow (`.github/workflows/refresh-data.yml`) runs every Monday and on demand from the Actions tab (optional `version` input, default latest). It runs the Dagger function and, when `src/website/data.json` changed, opens or updates a pull request named after the resolved version (`refresh/heroes-data2-<version>`). Merging it to `main` deploys the page. Prerequisite: Settings → Actions → General → "Allow GitHub Actions to create and approve pull requests" must be on.
 
 ### Rules
 

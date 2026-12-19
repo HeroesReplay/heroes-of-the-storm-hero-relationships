@@ -31,6 +31,21 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Validate requested version
+        id: input
+        env:
+          # Never put the input inside run: or args: directly, it would be shell-interpolated.
+          REQUESTED: ${{ inputs.version }}
+        run: |
+          if [[ -z "$REQUESTED" || "$REQUESTED" == "latest" ]]; then
+            echo "value=latest" >> "$GITHUB_OUTPUT"
+          elif [[ "$REQUESTED" =~ ^v?[0-9]+(.[0-9]+){3}$ ]]; then
+            echo "value=${REQUESTED#v}" >> "$GITHUB_OUTPUT"
+          else
+            echo "Invalid version input; expected latest or four numbers like 2.57.1.98858" >&2
+            exit 1
+          fi
+
       - name: Resolve heroes-data2 version
         id: resolve
         uses: dagger/dagger-for-github@v8.4.1
@@ -40,7 +55,7 @@ jobs:
           version: ${{ env.DAGGER_VERSION }}
           verb: call
           module: .
-          args: resolve-version --version "${{ inputs.version || 'latest' }}" --token env:GITHUB_TOKEN
+          args: resolve-version --version ${{ steps.input.outputs.value }} --token env:GITHUB_TOKEN
 
       - name: Read resolved version
         id: version
@@ -48,7 +63,7 @@ jobs:
           RESOLVED: ${{ steps.resolve.outputs.output }}
         run: |
           version="$(echo "$RESOLVED" | tr -d '[:space:]')"
-          [[ "$version" =~ ^[0-9]+(\.[0-9]+)+$ ]] || { echo "Unexpected version: $version" >&2; exit 1; }
+          [[ "$version" =~ ^[0-9]+(.[0-9]+){3}$ ]] || { echo "Unexpected version: $version" >&2; exit 1; }
           echo "value=$version" >> "$GITHUB_OUTPUT"
 
       - name: Generate data.json
@@ -60,7 +75,7 @@ jobs:
           version: ${{ env.DAGGER_VERSION }}
           verb: call
           module: .
-          args: heroes-data --dir src/Heroes.Relationships --version "${{ steps.version.outputs.value }}" --token env:GITHUB_TOKEN export --path src/website/data.json
+          args: heroes-data --dir src/Heroes.Relationships --version ${{ steps.version.outputs.value }} --token env:GITHUB_TOKEN export --path src/website/data.json
 
       - name: Open or update pull request
         uses: peter-evans/create-pull-request@v7
