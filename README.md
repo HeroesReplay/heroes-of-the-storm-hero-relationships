@@ -38,6 +38,17 @@ A category with fewer than two heroes links nobody, so it is left out.
 
 ## Website
 
-`src/website` is a static page (D3 7.9.0 from jsDelivr). Serve it with any static server, for example `npx http-server src/website`. A link such as `#hero:Xalatath` or `#Crowd control/Stun` opens with that name selected. GitHub Pages deploys it on every push to `main`.
+`src/website` is a static page (D3 7.9.0 from jsDelivr, plain scripts, no build step). Serve it with any static server, for example `npx http-server src/website`. GitHub Pages deploys it on every push to `main`.
 
-**Quick pick.** The box at the top (press `/` to focus it, Esc to clear) is for the few seconds of a hero select: type what you need (`tank stun`, `soak`, `cc root`, `healer`, `high health`) and the heroes that match every word are listed at once, then the ones that match most, with the graph marking them. Words match category names, heroes, roles and in-game search tags by their start (`stu` is Stun); player words such as `soak`, `cc`, `tanky` or `aoe` are mapped to categories by the table at the top of `src/website/quickpick.js`, which is the one place to add more. Each word's reading is shown, and a word that matches nothing is called out. `?q=tank%20stun` opens with a query.
+Six tabs, Quick pick first:
+
+- **Quick pick**: the box below.
+- **Heroes**: every hero as a card grouped by role, with a name filter. Selecting one shows everything it matches (all eleven category groups), its ratings, base health, search tags, the talents behind talent keywords and the most alike heroes.
+- **Browse**: dropdowns for Role, Attack, Difficulty, Franchise and Resource and toggle chips for Crowd control, Strength, Map, Style and Rating. All filters AND together; each option shows how many heroes it would leave and is disabled when that is none.
+- **Matrix**: heroes by categories. Click column headings to bring heroes with those categories to the top (several columns stack); order by role or name; hover or use the arrow keys on a cell for a tooltip.
+- **Ratings**: damage against survivability, colour by role (the legend toggles roles), size by utility; bubbles on the same point are spread so none hides another.
+- **Relationships**: the edge-bundling ring of heroes and categories, with the group chips.
+
+One hero selection is shared by all tabs and opens the details panel. The tab and selection are in the hash, for example `#tab=heroes&hero=Xalatath`, `#tab=browse&f=Role/Tank&f=Crowd control/Stun`, `#tab=matrix&cols=Crowd control/Stun&sort=name` or `#tab=ratings&hide=Healer` (`tab` is `pick`, `heroes`, `browse`, `matrix`, `ratings` or `relationships`; `cat=` selects a category). The older `#hero:Xalatath` and `#Crowd control/Stun` links open the Relationships tab with that name selected.
+
+**Quick pick.** The box on the first tab (press `/` to focus it, Esc to clear) is for the few seconds of a hero select: type what you need (`tank stun`, `soak`, `cc root`, `healer`, `high health`) and the heroes that match every word are listed at once, then the ones that match most, with the ring marking them. Words match category names, heroes, roles and in-game search tags by their start (`stu` is Stun); player words such as `soak`, `cc`, `tanky` or `aoe` are mapped to categories by the table at the top of `src/website/quickpick.js`, which is the one place to add more. Each word's reading is shown, and a word that matches nothing is called out. `?q=tank%20stun` opens with a query.

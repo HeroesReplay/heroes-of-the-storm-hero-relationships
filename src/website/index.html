@@ -8,31 +8,48 @@
   <link rel="stylesheet" href="./styles.css">
   <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js" integrity="sha384-CjloA8y00+1SDAUkjs099PVfnY2KmDC2BZnws9kh8D/lX1s46w6EPhpXdqMfjK6i" crossorigin="anonymous" defer></script>
   <script src="./quickpick.js" defer></script>
+  <script src="./core.js" defer></script>
+  <script src="./view-pick.js" defer></script>
+  <script src="./view-heroes.js" defer></script>
+  <script src="./view-browse.js" defer></script>
+  <script src="./view-matrix.js" defer></script>
+  <script src="./view-ratings.js" defer></script>
+  <script src="./view-ring.js" defer></script>
   <script src="./app.js" defer></script>
 </head>
 <body>
   <header class="top">
-    <div class="title">
-      <h1>Heroes of the Storm: Hero Relationships</h1>
-      <p class="sub">Every link comes from game data<span id="version"></span>. Hover a name to see its links, click it for details.</p>
-    </div>
-    <section class="pick" aria-label="Quick pick">
-      <label class="pick-box" for="search">
-        <span class="visually-hidden">What do you need? Type words such as tank, stun, soak, healer or a hero's name.</span>
-        <input id="search" type="search" placeholder="What do you need?  tank stun · soak · healer · high health" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-controls="results" aria-describedby="readings">
-        <kbd class="kbd" aria-hidden="true">/</kbd>
-      </label>
-      <div id="readings" class="readings"></div>
-      <p id="pick-status" class="visually-hidden" role="status"></p>
-      <div id="results" class="results"></div>
-    </section>
-    <div class="tools">
-      <div id="groups" class="groups" role="group" aria-label="Show category groups"></div>
+    <h1>Hero Relationships <span class="sub">Heroes of the Storm<span id="version"></span></span></h1>
+    <div class="tabs" role="tablist" aria-label="Views" id="tabs">
+      <button type="button" role="tab" id="tabbtn-pick" data-tab="pick" aria-controls="tab-pick" aria-selected="true">Quick pick</button>
+      <button type="button" role="tab" id="tabbtn-heroes" data-tab="heroes" aria-controls="tab-heroes" aria-selected="false" tabindex="-1">Heroes</button>
+      <button type="button" role="tab" id="tabbtn-browse" data-tab="browse" aria-controls="tab-browse" aria-selected="false" tabindex="-1">Browse</button>
+      <button type="button" role="tab" id="tabbtn-matrix" data-tab="matrix" aria-controls="tab-matrix" aria-selected="false" tabindex="-1">Matrix</button>
+      <button type="button" role="tab" id="tabbtn-ratings" data-tab="ratings" aria-controls="tab-ratings" aria-selected="false" tabindex="-1">Ratings</button>
+      <button type="button" role="tab" id="tabbtn-relationships" data-tab="relationships" aria-controls="tab-relationships" aria-selected="false" tabindex="-1">Relationships</button>
     </div>
   </header>
 
   <main class="stage">
-    <div id="chart" class="chart" aria-busy="true"><p class="loading">Loading…</p></div>
+    <div class="views">
+      <section id="tab-pick" class="view" role="tabpanel" aria-labelledby="tabbtn-pick" tabindex="-1">
+        <div class="pick" aria-label="Quick pick">
+          <label class="pick-box" for="search">
+            <span class="visually-hidden">What do you need? Type words such as tank, stun, soak, healer or a hero's name.</span>
+            <input id="search" type="search" placeholder="What do you need?  tank stun · soak · healer · high health" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-controls="results" aria-describedby="readings">
+            <kbd class="kbd" aria-hidden="true">/</kbd>
+          </label>
+          <div id="readings" class="readings"></div>
+          <p id="pick-status" class="visually-hidden" role="status"></p>
+          <div id="results" class="results"></div>
+        </div>
+      </section>
+      <section id="tab-heroes" class="view" role="tabpanel" aria-labelledby="tabbtn-heroes" tabindex="-1" hidden></section>
+      <section id="tab-browse" class="view" role="tabpanel" aria-labelledby="tabbtn-browse" tabindex="-1" hidden></section>
+      <section id="tab-matrix" class="view" role="tabpanel" aria-labelledby="tabbtn-matrix" tabindex="-1" hidden></section>
+      <section id="tab-ratings" class="view" role="tabpanel" aria-labelledby="tabbtn-ratings" tabindex="-1" hidden></section>
+      <section id="tab-relationships" class="view" role="tabpanel" aria-labelledby="tabbtn-relationships" tabindex="-1" hidden></section>
+    </div>
     <aside id="panel" class="panel" hidden aria-live="polite">
       <button id="close" class="close" type="button" aria-label="Close details">×</button>
       <div id="details"></div>
@@ -41,7 +58,7 @@
 
   <footer class="foot">
     Data: <a href="https://github.com/HeroesToolChest/heroes-data2">heroes-data2</a>, extracted from the game client.
-    A <em>talent keyword</em> means a talent's text names it; the details list those talents.
+    Every link comes from game data. A <em>talent keyword</em> means a talent's text names it; the details list those talents.
   </footer>
 </body>
 </html>
