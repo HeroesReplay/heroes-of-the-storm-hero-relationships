@@ -7,6 +7,7 @@
   <meta name="description" content="Heroes of the Storm heroes linked to their roles, crowd control, strengths and talent keywords, all read from game data.">
   <link rel="stylesheet" href="./styles.css">
   <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js" integrity="sha384-CjloA8y00+1SDAUkjs099PVfnY2KmDC2BZnws9kh8D/lX1s46w6EPhpXdqMfjK6i" crossorigin="anonymous" defer></script>
+  <script src="./quickpick.js" defer></script>
   <script src="./app.js" defer></script>
 </head>
 <body>
@@ -15,12 +16,17 @@
       <h1>Heroes of the Storm: Hero Relationships</h1>
       <p class="sub">Every link comes from game data<span id="version"></span>. Hover a name to see its links, click it for details.</p>
     </div>
-    <div class="tools">
-      <label class="search">
-        <span class="visually-hidden">Find a hero or category</span>
-        <input id="search" type="search" list="names" placeholder="Find a hero or category…" autocomplete="off">
-        <datalist id="names"></datalist>
+    <section class="pick" aria-label="Quick pick">
+      <label class="pick-box" for="search">
+        <span class="visually-hidden">What do you need? Type words such as tank, stun, soak, healer or a hero's name.</span>
+        <input id="search" type="search" placeholder="What do you need?  tank stun · soak · healer · high health" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-controls="results" aria-describedby="readings">
+        <kbd class="kbd" aria-hidden="true">/</kbd>
       </label>
+      <div id="readings" class="readings"></div>
+      <p id="pick-status" class="visually-hidden" role="status"></p>
+      <div id="results" class="results"></div>
+    </section>
+    <div class="tools">
       <div id="groups" class="groups" role="group" aria-label="Show category groups"></div>
     </div>
   </header>

@@ -83,6 +83,7 @@ sealed record Hero(
     string Energy,
     string? ReleaseDate,
     Rating Ratings,
+    int Health,
     List<string> SearchTags,
     List<string> Playstyles,
     List<string> Links,
@@ -251,6 +252,7 @@ sealed record Graph(string GameVersion, List<Hero> Heroes, List<Category> Catego
                     ratings?["survivability"]?.GetValue<int>() ?? 0,
                     ratings?["utility"]?.GetValue<int>() ?? 0
                 ),
+                Health: data["life"]?["amount"]?.GetValue<double>() is { } life ? (int)Math.Round(life) : 0,
                 SearchTags: searchText.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct().ToList(),
                 Playstyles: data["playstyles"]?.AsArray().Select(p => p!.GetValue<string>()).ToList() ?? [],
                 Links: [],
@@ -270,7 +272,22 @@ sealed record Graph(string GameVersion, List<Hero> Heroes, List<Category> Catego
                     : Field("Resource", e, "The resource the hero's abilities spend.", h => h.Energy == e)
             )
             .Append(Field("Resource", "Unique resource", "A resource no other hero spends (Fury, Brew, Scrap...).", h => !shared.Contains(h.Energy)));
-        foreach (var definition in Definitions.Concat(resources))
+
+        // High health: the top quarter of heroes by base health (level 1 life from the hero data).
+        // Ties at the threshold are all in, so the category can hold a few more than a quarter.
+        var healths = facts.Select(f => f.Hero.Health).OrderByDescending(h => h).ToList();
+        var healthThreshold = healths[(int)Math.Ceiling(healths.Count / 4.0) - 1];
+        var highHealth = Field(
+            "Rating",
+            "High health",
+            $"Base health of {healthThreshold} or more at level 1: the top quarter of {healths.Count} heroes by life in the hero data.",
+            h => h.Health >= healthThreshold
+        );
+        var ordered = Definitions.Concat(resources).ToList();
+        ordered.Insert(ordered.FindLastIndex(d => d.Group == "Rating") + 1, highHealth);
+        Console.WriteLine($"High health threshold: {healthThreshold}");
+
+        foreach (var definition in ordered)
         {
             var linked = facts.Where(definition.Rule).ToList();
             if (linked.Count < MinimumHeroes)

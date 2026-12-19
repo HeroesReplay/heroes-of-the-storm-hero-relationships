@@ -56,7 +56,12 @@ const state = {
   leaves: new Map(), // key -> leaf of the current layout
   selected: null,
   lit: [],
+  litQ: [], // labels the quick pick query marks
 };
+
+// Quick pick state: the index, the latest result, and how many heroes each tier shows.
+const pick = { index: null, result: null, timer: 0, limit: { all: 24, some: 12 }, text: "" };
+const EXAMPLES = ["tank stun", "soak", "healer", "cc root", "high health"];
 
 const chart = el("chart");
 const panel = el("panel");
@@ -77,13 +82,10 @@ async function init() {
   el("version").textContent = ` (build ${data.gameVersion})`;
 
   renderGroupChips();
-  renderSearchOptions();
   render();
+  initQuickPick();
 
-  el("search").addEventListener("change", onSearch);
-  el("search").addEventListener("keydown", (e) => e.key === "Enter" && onSearch());
   el("close").addEventListener("click", () => select(null));
-  document.addEventListener("keydown", (e) => e.key === "Escape" && select(null));
   el("details").addEventListener("click", (e) => {
     const target = e.target.closest("[data-key]");
     if (target) select(target.dataset.key, true);
@@ -111,24 +113,232 @@ function renderGroupChips() {
   });
 }
 
-function renderSearchOptions() {
-  const options = [
-    ...state.data.heroes.map((h) => h.name),
-    ...state.data.categories.map((c) => `${c.group}: ${c.name}`),
-  ];
-  el("names").innerHTML = options.map((o) => `<option value="${esc(o)}"></option>`).join("");
+// ---- Quick pick -----------------------------------------------------------------------------
+// Typing filters live: the words are read by quickpick.js, the results list sits under the input, and
+// the graph only toggles classes on its existing labels and redraws one small group of links, so the
+// layout is never rebuilt.
+
+function initQuickPick() {
+  const input = el("search");
+  pick.index = QuickPick.createIndex(state.data);
+
+  input.addEventListener("input", () => {
+    clearTimeout(pick.timer);
+    pick.timer = setTimeout(() => {
+      pick.timer = 0;
+      runQuery(input.value);
+    }, 70);
+  });
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown") {
+      // Flush the pending query first, so focus never lands on a result the render then replaces.
+      if (pick.timer) {
+        clearTimeout(pick.timer);
+        pick.timer = 0;
+        if (input.value.trim() !== pick.text) runQuery(input.value);
+      }
+      const first = el("results").querySelector(".res");
+      if (first) {
+        e.preventDefault();
+        first.focus();
+      }
+    } else if (e.key === "Enter") {
+      clearTimeout(pick.timer);
+      pick.timer = 0;
+      runQuery(input.value);
+      const top = pick.result?.all[0] ?? pick.result?.some[0];
+      if (top) select(top.key, true);
+    }
+  });
+
+  const results = el("results");
+  results.addEventListener("click", (e) => {
+    const more = e.target.closest("[data-more]");
+    if (more) {
+      // Expanding keeps the scroll position and moves focus to the first newly shown hero.
+      const key = more.dataset.more;
+      const shown = pick.limit[key];
+      const top = results.scrollTop;
+      pick.limit[key] = Infinity;
+      renderPick(true);
+      results.scrollTop = top;
+      const added = [...results.querySelectorAll(`[data-tier="${key}"] .res`)][shown];
+      if (added) added.focus({ preventScroll: true });
+      return;
+    }
+    const res = e.target.closest(".res");
+    if (res) select(res.dataset.key, true);
+  });
+  results.addEventListener("keydown", (e) => {
+    const items = [...results.querySelectorAll(".res")];
+    const i = items.indexOf(document.activeElement);
+    if (i < 0 || !["ArrowDown", "ArrowUp", "ArrowRight", "ArrowLeft"].includes(e.key)) return;
+    e.preventDefault();
+    const next = e.key === "ArrowDown" || e.key === "ArrowRight" ? i + 1 : i - 1;
+    if (next < 0) input.focus();
+    else items[Math.min(next, items.length - 1)].focus();
+  });
+  // Pointing at a result previews its links on the graph.
+  results.addEventListener("mouseover", (e) => {
+    const res = e.target.closest(".res");
+    if (res && !state.selected) highlight(state.leaves.get(res.dataset.key));
+  });
+  results.addEventListener("mouseout", (e) => {
+    if (e.target.closest(".res") && !state.selected) highlight(null);
+  });
+
+  el("readings").addEventListener("click", (e) => {
+    const example = e.target.closest("[data-q]");
+    if (example) {
+      input.value = example.dataset.q;
+      runQuery(input.value);
+      input.focus();
+      return;
+    }
+    const target = e.target.closest("[data-key]");
+    if (target) select(target.dataset.key, true);
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      if (input.value) {
+        input.value = "";
+        runQuery("");
+        input.focus();
+      } else {
+        select(null);
+      }
+    } else if (e.key === "/" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.closest("input, textarea, select, [contenteditable]")) {
+      e.preventDefault();
+      input.focus();
+      input.select();
+    }
+  });
+
+  const q = new URLSearchParams(location.search).get("q");
+  if (q) input.value = q;
+  runQuery(input.value, false);
+  // A phone's keyboard would cover the page, so only a pointer device starts in the box.
+  if (matchMedia("(hover: hover) and (pointer: fine)").matches) input.focus();
 }
 
-function onSearch() {
-  const q = el("search").value.trim().toLowerCase();
-  if (!q) return;
-  const all = [
-    ...[...state.heroes].map(([k, h]) => [k, h.name.toLowerCase()]),
-    ...[...state.categories].map(([k, c]) => [k, `${c.group}: ${c.name}`.toLowerCase()]),
-    ...[...state.categories].map(([k, c]) => [k, c.name.toLowerCase()]),
-  ];
-  const hit = all.find(([, n]) => n === q) ?? all.find(([, n]) => n.startsWith(q)) ?? all.find(([, n]) => n.includes(q));
-  if (hit) select(hit[0], true);
+function runQuery(text, syncUrl = true) {
+  const query = text.trim();
+  if (query !== pick.text) pick.limit = { all: 24, some: 12 };
+  pick.text = query;
+  pick.result = query ? pick.index.search(query) : null;
+  renderPick();
+  paintFilter();
+  if (syncUrl) {
+    const url = new URL(location.href);
+    if (query) url.searchParams.set("q", query);
+    else url.searchParams.delete("q");
+    history.replaceState(null, "", url);
+  }
+}
+
+function pickChip(c) {
+  const dot = c.group ? `<span class="dot" style="--c:${GROUP_COLORS[c.group] ?? "#888"}"></span>` : "";
+  return `<span class="mini">${dot}${esc(c.label)}</span>`;
+}
+
+function renderPick(keepScroll = false) {
+  const r = pick.result;
+  const readings = el("readings");
+  const results = el("results");
+  const status = el("pick-status");
+
+  if (!r) {
+    readings.innerHTML = `<span class="try">Try</span>${EXAMPLES.map((q) => `<button type="button" class="chip" data-q="${esc(q)}">${esc(q)}</button>`).join("")}`;
+    results.innerHTML = "";
+    status.textContent = "";
+    return;
+  }
+
+  readings.innerHTML = r.units
+    .map((u) => {
+      if (!u.readings.length) {
+        const note = u.short ? "keep typing (one letter is too short to match)" : r.resolved ? "matched nothing, so it is ignored" : "matched nothing";
+        return `<span class="reading miss">“${esc(u.text)}” ${note}</span>`;
+      }
+      const shown = u.readings.slice(0, 4).map((x) =>
+        x.key
+          ? `<button type="button" class="chip link" data-key="${esc(x.key)}"${x.group ? ` style="--c:${GROUP_COLORS[x.group] ?? "#888"}"` : ""}>${x.group ? '<span class="dot"></span>' : ""}${esc(x.label)}</button>`
+          : `<span class="mini">${esc(x.label)}</span>`,
+      );
+      const more = u.readings.length > 4 ? `<span>+${u.readings.length - 4} more</span>` : "";
+      return `<span class="reading"><b>${esc(u.text)}</b> →${shown.join("")}${more}</span>`;
+    })
+    .join("");
+
+  if (!r.resolved) {
+    results.innerHTML = `<p class="none">No hero matches. Try a role (tank, healer), a crowd control (stun, root, slow), or soak, mobile, high health.</p>`;
+    status.textContent = "No hero matches.";
+    return;
+  }
+
+  const section = (key, title, list) => {
+    if (!list.length) return "";
+    const shown = list.slice(0, pick.limit[key]);
+    const more = list.length > shown.length ? `<button type="button" class="more" data-more="${key}">Show all ${list.length}</button>` : "";
+    return `<h3 class="tier">${title} (${list.length})</h3><ul data-tier="${key}">${shown.map(resultItem).join("")}</ul>${more}`;
+  };
+  const one = r.resolved === 1;
+  const allTitle = one ? `Matches “${esc(r.units.find((u) => u.readings.length).text)}”` : `Matches all ${r.resolved} words`;
+  const none = !r.all.length ? `<p class="none">No hero matches all ${r.resolved} words. These match some:</p>` : "";
+  results.innerHTML = section("all", allTitle, r.all) + none + section("some", "Matches some", r.some);
+  if (!keepScroll) results.scrollTop = 0;
+  status.textContent = `${r.all.length} heroes match${one ? "" : " all words"}${r.some.length ? `, ${r.some.length} match some` : ""}.`;
+}
+
+function resultItem(x) {
+  // The role is already in the head of the card.
+  const cats = x.cats.filter((c) => c.id !== `Role/${x.role}`);
+  const chips = [...cats.slice(0, 4).map(pickChip), ...x.tags.slice(0, 1).map((t) => pickChip({ label: t }))];
+  const hidden = cats.length - 4;
+  if (hidden > 0) chips.push(`<span class="mini">+${hidden}</span>`);
+  const count = x.count < x.total ? `<span class="rcount">${x.count} of ${x.total}</span>` : "";
+  return `<li><button type="button" class="res" data-key="${esc(x.key)}"><span class="head"><span class="rname">${esc(x.name)}</span>${count || `<span class="rrole">${esc(x.role)}</span>`}</span>${count ? `<span class="rrole">${esc(x.role)}</span>` : ""}${chips.length ? `<span class="minis">${chips.join("")}</span>` : ""}</button></li>`;
+}
+
+// Marks the matching names on the graph and draws the links between matching heroes and the
+// categories that matched. Only classes and one group of paths change; the layout stays.
+function paintFilter() {
+  for (const node of state.litQ) node.classList.remove("match");
+  state.litQ = [];
+  const r = pick.result;
+  const on = !!r && r.heroIds.size > 0;
+  chart.classList.toggle("filtering", on);
+  if (on) {
+    const keys = [...[...r.heroIds].map((id) => `hero:${id}`), ...r.catIds];
+    for (const key of keys) {
+      const leaf = state.leaves.get(key);
+      if (!leaf) continue;
+      leaf.text.classList.add("match");
+      state.litQ.push(leaf.text);
+    }
+  }
+  drawFilterLinks();
+}
+
+function drawFilterLinks() {
+  // A hovered or selected name owns the links.
+  if (!state.hot || state.selected || chart.classList.contains("active")) return;
+  const paths = [];
+  const r = pick.result;
+  if (r) {
+    for (const id of r.heroIds) {
+      const leaf = state.leaves.get(`hero:${id}`);
+      for (const e of leaf?.edges ?? []) if (r.catIds.has(e.other.data.key)) paths.push(e.d);
+    }
+  }
+  state.hot
+    .selectAll("path")
+    .data(paths)
+    .join("path")
+    .attr("class", "out")
+    .attr("d", (d) => d);
+  chart.classList.toggle("linked", paths.length > 0);
 }
 
 function hierarchy() {
@@ -250,6 +460,7 @@ function render() {
   // Keep the selection through a re-layout when it is still drawn.
   if (state.selected && state.leaves.has(state.selected)) highlight(state.leaves.get(state.selected));
   else if (state.selected) select(null);
+  paintFilter();
 }
 
 function highlight(leaf) {
@@ -262,7 +473,11 @@ function highlight(leaf) {
     .join("path")
     .attr("class", (e) => e.dir)
     .attr("d", (e) => e.d);
-  if (!leaf) return;
+  chart.classList.remove("linked");
+  if (!leaf) {
+    drawFilterLinks();
+    return;
+  }
   leaf.text.classList.add("on");
   state.lit.push(leaf.text);
   for (const e of leaf.edges) {
@@ -332,6 +547,7 @@ function heroDetails(h) {
       <dt>Attack</dt><dd>${esc(h.attack)}</dd>
       <dt>Difficulty</dt><dd>${esc(h.difficulty)}</dd>
       <dt>Resource</dt><dd>${esc(h.energy === "None" ? "None" : h.energy)}</dd>
+      ${h.health > 1 ? `<dt>Base health</dt><dd>${h.health.toLocaleString("en-US")}</dd>` : ""}
       ${h.releaseDate ? `<dt>Released</dt><dd>${esc(h.releaseDate)}</dd>` : ""}
     </dl>
     <h3>Ratings</h3>
