@@ -1,6 +1,6 @@
 {
   "name": "heroes-of-the-storm-hero-relationships",
-  "engineVersion": "v0.21.12",
+  "engineVersion": "v1.0.0-beta.33",
   "sdk": {
     "source": "go"
   },

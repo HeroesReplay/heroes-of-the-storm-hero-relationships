@@ -12,7 +12,7 @@ dotnet run --project src/Heroes.Relationships/Heroes.Relationships -- <heroes-da
 
 The folder can be an extracted release or any folder above `herodata_<build>.json`; the newest build is used. It needs the .NET 11 SDK (`global.json` pins 11.0.101; `src/Heroes.Relationships/Heroes.Relationships.slnx` is the solution).
 
-Or with [Dagger](https://dagger.io) (engine v0.21.12, `dagger.json`), straight from a heroes-data2 release. `--version` is a heroes-data2 version (`2.57.1.98858` or `v2.57.1.98858`) and defaults to `latest`, the newest release:
+Or with [Dagger](https://dagger.io) (engine v1.0.0-beta.33, `dagger.json`), straight from a heroes-data2 release. `--version` is a heroes-data2 version (`2.57.1.98858` or `v2.57.1.98858`) and defaults to `latest`, the newest release:
 
 ```sh
 dagger call heroes-data --dir src/Heroes.Relationships export --path src/website/data.json
